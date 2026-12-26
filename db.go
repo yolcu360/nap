@@ -4,14 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"errors"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"time"
-
-	"go.elastic.co/apm/module/apmsql"
-
-	// nolint
-	_ "go.elastic.co/apm/module/apmsql/pq"
 )
 
 // DB is a logical database with multiple underlying physical databases
@@ -25,6 +22,8 @@ type DB struct {
 // Open concurrently opens each underlying physical db.
 // dataSourceNames must be a semi-comma separated list of DSNs with the first
 // one being used as the master and the rest as slaves.
+// The driver must be registered by the caller; queries are not instrumented.
+// Use New to supply instrumented databases.
 func Open(driverName, dataSourceNames string) (*DB, error) {
 	conns := strings.Split(dataSourceNames, ";")
 	db := &DB{
@@ -32,14 +31,41 @@ func Open(driverName, dataSourceNames string) (*DB, error) {
 	}
 
 	err := scatter(len(db.pdbs), func(i int) (err error) {
-		db.pdbs[i], err = apmsql.Open("postgres", conns[i])
+		db.pdbs[i], err = sql.Open(driverName, conns[i])
 
 		return err
 	})
 
 	if err != nil {
+		for _, pdb := range db.pdbs {
+			if pdb != nil {
+				_ = pdb.Close()
+			}
+		}
+
 		return nil, err
 	}
+
+	return db, nil
+}
+
+// New returns a DB that uses the given, already opened physical databases.
+// The first one is the master and the rest are slaves.
+// On success the returned DB owns them and Close closes them all;
+// on error they are left open for the caller to close.
+func New(dbs ...*sql.DB) (*DB, error) {
+	if len(dbs) == 0 {
+		return nil, errors.New("nap: no physical database given")
+	}
+
+	for i, pdb := range dbs {
+		if pdb == nil {
+			return nil, fmt.Errorf("nap: physical database %d is nil", i)
+		}
+	}
+
+	db := &DB{}
+	db.Append(dbs...)
 
 	return db, nil
 }

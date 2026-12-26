@@ -6,7 +6,41 @@ import (
 	"database/sql/driver"
 	"errors"
 	"io"
+	"sync/atomic"
 )
+
+const (
+	fakeDriverName = "nap-fake"
+	brokenDSN      = "broken"
+)
+
+var (
+	errBrokenDSN = errors.New("broken dsn")
+	fakeOpener   = &fakeDriver{}
+)
+
+// Registered once: registering the same name twice panics with -count > 1.
+func init() { sql.Register(fakeDriverName, fakeOpener) }
+
+type fakeDriver struct{ opened, closed int32 }
+
+func (d *fakeDriver) Open(string) (driver.Conn, error) {
+	return nil, errors.New("unexpected call without connector")
+}
+
+func (d *fakeDriver) OpenConnector(dsn string) (driver.Connector, error) {
+	if dsn == brokenDSN {
+		return nil, errBrokenDSN
+	}
+
+	atomic.AddInt32(&d.opened, 1)
+
+	return &fakeNode{
+		name:    dsn,
+		rec:     &recorder{},
+		onClose: func() { atomic.AddInt32(&d.closed, 1) },
+	}, nil
+}
 
 type traceKey struct{}
 
