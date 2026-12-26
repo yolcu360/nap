@@ -18,7 +18,7 @@ func TestOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 
 	if err = db.Ping(); err != nil {
 		t.Error(err)
@@ -153,18 +153,10 @@ func TestNewCloseClosesAll(t *testing.T) {
 
 func TestNewPingReportsUnreachableReplica(t *testing.T) {
 	errUnreachable := errors.New("unreachable")
-	rec := &recorder{}
 
 	db, err := New(
-		sql.OpenDB(&fakeNode{
-			name: "master",
-			rec:  rec,
-		}),
-		sql.OpenDB(&fakeNode{
-			name:    "replica1",
-			rec:     rec,
-			pingErr: errUnreachable,
-		}),
+		sql.OpenDB(&fakeNode{}),
+		sql.OpenDB(&fakeNode{pingErr: errUnreachable}),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -199,7 +191,23 @@ func TestNewPassesContext(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := []interface{}{"t1", "t1"}
+	// Covers both the replica and the master branch of QueryContext.
+	for _, query := range []string{"SELECT 1", "SELECT 1 FOR UPDATE"} {
+		if err = drain(db.QueryContext(ctx, query)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err = tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []interface{}{"t1", "t1", "t1", "t1", "t1"}
 	if !reflect.DeepEqual(rec.traces, want) {
 		t.Errorf("Context did not reach the driver. Got: %v, Want: %v", rec.traces, want)
 	}

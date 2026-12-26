@@ -7,11 +7,6 @@ import (
 	"testing"
 )
 
-type operation struct {
-	name string
-	run  func(db *DB) error
-}
-
 var readOperations = []struct {
 	name string
 	run  func(db *DB, query string) error
@@ -117,46 +112,39 @@ func TestRoutingWritesAndTransactions(t *testing.T) {
 	}
 
 	cases := []struct {
-		operation
+		name string
+		run  func(db *DB) error
 		want []string
 	}{
 		{
-			operation: operation{
-				name: "Exec",
-				run: func(db *DB) error {
-					_, err := db.Exec("DELETE FROM t")
+			name: "Exec",
+			run: func(db *DB) error {
+				_, err := db.Exec("DELETE FROM t")
 
-					return err
-				},
+				return err
 			},
 			want: exec,
 		},
 		{
-			operation: operation{
-				name: "ExecContext",
-				run: func(db *DB) error {
-					_, err := db.ExecContext(context.Background(), "DELETE FROM t")
+			name: "ExecContext",
+			run: func(db *DB) error {
+				_, err := db.ExecContext(context.Background(), "DELETE FROM t")
 
-					return err
-				},
+				return err
 			},
 			want: exec,
 		},
 		{
-			operation: operation{
-				name: "Begin",
-				run: func(db *DB) error {
-					return execInTx(db.Begin())
-				},
+			name: "Begin",
+			run: func(db *DB) error {
+				return execInTx(db.Begin())
 			},
 			want: transaction,
 		},
 		{
-			operation: operation{
-				name: "BeginTx",
-				run: func(db *DB) error {
-					return execInTx(db.BeginTx(context.Background(), nil))
-				},
+			name: "BeginTx",
+			run: func(db *DB) error {
+				return execInTx(db.BeginTx(context.Background(), nil))
 			},
 			want: transaction,
 		},

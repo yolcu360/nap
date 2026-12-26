@@ -36,8 +36,6 @@ func (d *fakeDriver) OpenConnector(dsn string) (driver.Connector, error) {
 	atomic.AddInt32(&d.opened, 1)
 
 	return &fakeNode{
-		name:    dsn,
-		rec:     &recorder{},
 		onClose: func() { atomic.AddInt32(&d.closed, 1) },
 	}, nil
 }
@@ -82,7 +80,11 @@ func (c *fakeConn) Close() error                        { return nil }
 func (c *fakeConn) Ping(context.Context) error          { return c.node.pingErr }
 
 func (c *fakeConn) Begin() (driver.Tx, error) {
-	c.node.record(context.Background(), "begin")
+	return nil, errors.New("unexpected call without context")
+}
+
+func (c *fakeConn) BeginTx(ctx context.Context, _ driver.TxOptions) (driver.Tx, error) {
+	c.node.record(ctx, "begin")
 
 	return fakeTx{}, nil
 }
@@ -114,13 +116,10 @@ func (s *fakeStmt) ExecContext(ctx context.Context, _ []driver.NamedValue) (driv
 func (s *fakeStmt) QueryContext(ctx context.Context, _ []driver.NamedValue) (driver.Rows, error) {
 	s.node.record(ctx, "query")
 
-	return &fakeRows{node: s.node.name}, nil
+	return &fakeRows{}, nil
 }
 
-type fakeRows struct {
-	node string
-	done bool
-}
+type fakeRows struct{ done bool }
 
 func (r *fakeRows) Columns() []string { return []string{"node"} }
 func (r *fakeRows) Close() error      { return nil }
@@ -131,7 +130,7 @@ func (r *fakeRows) Next(dest []driver.Value) error {
 	}
 
 	r.done = true
-	dest[0] = r.node
+	dest[0] = ""
 
 	return nil
 }
