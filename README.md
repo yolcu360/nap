@@ -97,7 +97,7 @@ func main() {
 ### Opening databases
 `nap.New` accepts any `*sql.DB`, including ones opened with an instrumented driver. An empty list or a `nil` database is an error, and in that case the databases remain yours to close.
 
-`nap.Open(driverName, dsns)` opens a `;` separated list of DSNs with `database/sql`, the first one being the master. It adds no instrumentation, and you have to import the driver yourself.
+`nap.Open(driverName, dsns)` opens a `;` separated list of DSNs with `database/sql`, the first one being the master. It adds no instrumentation, and you have to import the driver yourself. A DSN must not contain ";" itself, e.g. in a password; use `nap.New` in that case.
 
 ### Routing
 * `Exec`, `ExecContext` and transactions use the master.
@@ -105,7 +105,7 @@ func main() {
 * All other reads are distributed round-robin across all databases, including the master.
 * On prepared statements, `Exec` uses the master, while `Query` and `QueryRow` are always distributed round-robin, whatever the query text.
 
-An `INSERT ... RETURNING` run with `QueryRow` counts as a read. Use `db.Master()` or a transaction for it.
+Routing does not look at the statement type: a write that returns rows (`INSERT`, `UPDATE` or `DELETE ... RETURNING`) run with `Query`, `QueryRow` or their `Context` variants is routed like a read. Use `db.Master()` or a transaction for it.
 
 ## Todo
 * Support other slave load balancing algorithms.

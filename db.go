@@ -22,8 +22,8 @@ type DB struct {
 // Open concurrently opens each underlying physical db.
 // dataSourceNames must be a semi-comma separated list of DSNs with the first
 // one being used as the master and the rest as slaves.
-// The driver must be registered by the caller; queries are not instrumented.
-// Use New to supply instrumented databases.
+// The driver must be registered by the caller. Open adds no instrumentation of
+// its own; pass an instrumented driver name or use New for that.
 func Open(driverName, dataSourceNames string) (*DB, error) {
 	conns := strings.Split(dataSourceNames, ";")
 	db := &DB{
@@ -53,6 +53,7 @@ func Open(driverName, dataSourceNames string) (*DB, error) {
 // The first one is the master and the rest are slaves.
 // On success the returned DB owns them and Close closes them all;
 // on error they are left open for the caller to close.
+// It returns an error if no database is given or any of them is nil.
 func New(dbs ...*sql.DB) (*DB, error) {
 	if len(dbs) == 0 {
 		return nil, errors.New("nap: no physical database given")
